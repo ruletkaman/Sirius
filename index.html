@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Sirius Lab — учебный эксперимент с текстовыми запросами и изображениями.">
+  <title>Sirius Lab</title>
+  <link rel="icon" href="./assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./assets/vendor/markdown-it.min.js"></script>
+  <script defer src="./assets/vendor/katex.min.js"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="language" data-current="ru">
+      <span class="flag" aria-hidden="true"></span>
+      <select id="language" aria-label="Язык интерфейса">
+        <option value="ru" lang="ru">Рус</option>
+        <option value="en" lang="en">Eng</option>
+      </select>
+      <svg class="language-chevron" viewBox="0 0 16 16" aria-hidden="true"><use href="./assets/icons.svg#chevron"/></svg>
+    </div>
+  </header>
+
+  <main>
+    <div class="brand">
+      <img src="./assets/logo.svg" alt="">
+      <p data-i18n="brand">Образовательный фонд „Талант и успех“</p>
+    </div>
+    <h1 data-i18n="title">Олимпиады и тестирования</h1>
+
+    <form class="prompt-card" id="prompt-form">
+      <div class="prompt-heading">
+        <label for="prompt" data-i18n="promptLabel">Код участника получите у ответственного лица</label>
+        <button class="inline-button paste-button" id="paste" type="button" aria-label="Вставить">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/icons.svg#clipboard"/></svg>
+          <span data-i18n="paste"></span>
+        </button>
+      </div>
+      <ul class="attachments" id="attachments" hidden></ul>
+      <textarea id="prompt" placeholder="Код участника"></textarea>
+      <button class="primary" id="solve" type="submit" disabled>
+        <span class="spinner" aria-hidden="true" hidden></span>
+        <span id="solve-label">Войти</span>
+      </button>
+      <div class="request-message" id="request-message" hidden>
+        <p id="status" role="status"></p>
+        <button class="inline-button" id="retry" type="button" data-i18n="retry" hidden>Повторить запрос</button>
+        <button class="inline-button" id="restore" type="button" data-i18n="restore" hidden>Изменить запрос</button>
+      </div>
+      <p class="mode" id="test-mode" data-i18n="testMode" hidden>Тестовый режим</p>
+    </form>
+  </main>
+
+  <footer class="site-footer">
+    <div class="answer-actions">
+      <button class="copy-button" id="copy" type="button" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/icons.svg#copy"/></svg>
+        <span data-i18n="copy"></span>
+      </button>
+      <button class="inline-button" id="toggle-answer" type="button" aria-controls="answer" aria-expanded="false" disabled>Политика конфиденциальности</button>
+    </div>
+    <p class="copy-feedback" id="copy-feedback" role="status" hidden></p>
+    <section class="answer" id="answer" aria-label="Ответ AI" tabindex="0" hidden></section>
+    <div class="footer-meta">
+      <p data-i18n="notice"></p>
+      <small data-i18n="copyright">© 2018–2026 Образовательный фонд „Талант и успех“</small>
+    </div>
+  </footer>
+
+  <dialog class="pin-dialog" id="pin-dialog" aria-labelledby="pin-title" aria-describedby="pin-hint">
+    <h2 id="pin-title" data-i18n="pinTitle">Введите PIN-код</h2>
+    <p id="pin-hint" data-i18n="pinHint">Четыре цифры для доступа к макету</p>
+    <div class="pin-dots" role="img" aria-label="Введено цифр: 0 из 4">
+      <span></span><span></span><span></span><span></span>
+    </div>
+    <p class="pin-error" role="status"></p>
+    <div class="keypad">
+      <button type="button" data-digit="1" autofocus>1</button>
+      <button type="button" data-digit="2">2</button>
+      <button type="button" data-digit="3">3</button>
+      <button type="button" data-digit="4">4</button>
+      <button type="button" data-digit="5">5</button>
+      <button type="button" data-digit="6">6</button>
+      <button type="button" data-digit="7">7</button>
+      <button type="button" data-digit="8">8</button>
+      <button type="button" data-digit="9">9</button>
+      <button type="button" data-digit="0">0</button>
+      <button type="button" data-backspace aria-label="Удалить цифру">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/icons.svg#backspace"/></svg>
+      </button>
+    </div>
+  </dialog>
+  <!-- Русские сообщения и подписи, которые показываются при смене состояния. -->
+  <template id="russian-messages">
+    <span data-message="busy">Обработка…</span>
+    <span data-message="hideAnswer">Свернуть ответ</span>
+    <span data-message="copied">Скопировано</span>
+    <span data-message="copyError">Не удалось скопировать. Выделите текст в блоке ответа и скопируйте вручную.</span>
+    <span data-message="pasteError">Буфер обмена недоступен. Попробуйте вставить содержимое в поле через Ctrl+V или меню браузера.</span>
+    <span data-message="clipboardEmpty">В буфере обмена нет текста или изображений.</span>
+    <span data-message="pinError">Неверный PIN. Подождите немного.</span>
+    <span data-message="pinConfig">Укажите четырёхзначный PIN в config.js.</span>
+    <span data-message="workerConfigError">Задайте YANDEX_API_KEY и YANDEX_FOLDER_ID в настройках Cloudflare Worker.</span>
+    <span data-message="missingConfig">Укажите адрес Worker в endpoint в config.js или включите тестовый режим.</span>
+    <span data-message="billingError">Проверьте баланс и состояние платёжного аккаунта Yandex Cloud.</span>
+    <span data-message="authError">API отклонил запрос. Проверьте ключ, Folder ID и права сервисного аккаунта.</span>
+    <span data-message="quotaError">Превышена квота API. Проверьте лимиты облака или повторите запрос позже.</span>
+    <span data-message="contextError">Запрос не помещается в контекст модели. Сократите текст или уберите часть изображений.</span>
+    <span data-message="imageLimitError">Слишком много изображений для модели. Уберите часть прикреплённых файлов.</span>
+    <span data-message="sizeError">Запрос слишком большой. Уменьшите изображения или уберите часть файлов.</span>
+    <span data-message="modelError">Модель или API недоступны. Проверьте адрес, идентификатор модели и доступ к ней.</span>
+    <span data-message="imageError">Не удалось прочитать или отправить изображение. Вставьте его в формате PNG или JPEG.</span>
+    <span data-message="timeout">Время ожидания ответа истекло. Повторите запрос.</span>
+    <span data-message="offline">Нет подключения к интернету. Проверьте сеть и повторите запрос.</span>
+    <span data-message="networkError">Не удалось связаться с API. Проверьте сеть, адрес и настройки CORS.</span>
+    <span data-message="invalidRequest">API отклонил параметры запроса. Проверьте конфигурацию и формат изображений.</span>
+    <span data-message="invalidResponse">API вернул пустой или некорректный ответ.</span>
+    <span data-message="outputLimit">Модель достигла лимита ответа. Попросите решить меньшую часть задания.</span>
+    <span data-message="incomplete">API не завершил генерацию ответа. Повторите запрос.</span>
+    <span data-message="removeImage">Удалить изображение {number}</span>
+    <span data-message="pinDigits">Введено цифр: {number} из 4</span>
+  </template>
+  <template id="attachment-template">
+    <li>
+      <button type="button" class="attachment">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/icons.svg#check"/></svg>
+      </button>
+    </li>
+  </template>
+</body>
+</html>

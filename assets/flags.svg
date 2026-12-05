@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="16" viewBox="0 0 24 16">
+  <style>g { display: none } g:target { display: inline }</style>
+  <g id="ru">
+    <path fill="#fff" d="M0 0h24v16H0z"/>
+    <path fill="#1954bd" d="M0 5.33h24v10.67H0z"/>
+    <path fill="#d42d39" d="M0 10.67h24V16H0z"/>
+    <path fill="none" stroke="#d5deef" d="M.5.5h23v15H.5z"/>
+  </g>
+  <g id="en">
+    <path fill="#1c3477" d="M0 0h24v16H0z"/>
+    <path d="m0 0 24 16M24 0 0 16" stroke="#fff" stroke-width="3"/>
+    <path d="m0 0 24 16M24 0 0 16" stroke="#d42d39" stroke-width="1"/>
+    <path d="M12 0v16M0 8h24" stroke="#fff" stroke-width="5"/>
+    <path d="M12 0v16M0 8h24" stroke="#d42d39" stroke-width="2.8"/>
+  </g>
+</svg>
