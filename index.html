@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="./style.css">
   <script defer src="./assets/vendor/markdown-it.min.js"></script>
   <script defer src="./assets/vendor/katex.min.js"></script>
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=pin2"></script>
 </head>
 <body>
   <header class="topbar">
@@ -100,12 +100,14 @@
     <span data-message="copyError">Не удалось скопировать. Выделите текст в блоке ответа и скопируйте вручную.</span>
     <span data-message="pasteError">Буфер обмена недоступен. Попробуйте вставить содержимое в поле через Ctrl+V или меню браузера.</span>
     <span data-message="clipboardEmpty">В буфере обмена нет текста или изображений.</span>
+    <span data-message="pinNetwork">Не удалось проверить PIN. Попробуй ещё раз.</span>
+    <span data-message="pinTooMany">Слишком много попыток. Попробуй через 15 минут.</span>
     <span data-message="pinError">Неверный PIN. Подождите немного.</span>
     <span data-message="pinConfig">Укажите четырёхзначный PIN в config.js.</span>
     <span data-message="functionConfigError">Функция Yandex Cloud не настроена.</span>
     <span data-message="missingConfig">Укажите адрес Worker в endpoint в config.js или включите тестовый режим.</span>
     <span data-message="billingError">Проверьте баланс и состояние платёжного аккаунта Yandex Cloud.</span>
-    <span data-message="authError">API отклонил запрос. Проверьте ключ, Folder ID и права сервисного аккаунта.</span>
+    <span data-message="authError">Сессия не принята. Введите PIN в окне входа и повторите запрос.</span>
     <span data-message="quotaError">Превышена квота API. Проверьте лимиты облака или повторите запрос позже.</span>
     <span data-message="contextError">Запрос не помещается в контекст модели. Сократите текст или уберите часть изображений.</span>
     <span data-message="imageLimitError">Можно прикрепить до пяти изображений.</span>

@@ -1,9 +1,11 @@
-import config from './config.js';
-import { RequestError, solveRequest } from './api.js';
-import { setupPin } from './auth.js';
+import config from './config.js?v=pin2';
+import { RequestError, solveRequest } from './api.js?v=pin2';
+import { setupPin } from './auth.js?v=pin2';
 import { renderAnswer } from './answer.js';
 
 const english = {
+  pinNetwork: 'Could not check the PIN. Please try again.',
+  pinTooMany: 'Too many attempts. Try again in 15 minutes.',
   language: 'Interface language',
   brand: 'Kvass and Dumplings Educational Foundation',
   title: 'Olympiads and testing',
@@ -35,7 +37,7 @@ const english = {
   functionConfigError: 'The Yandex Cloud Function is not configured.',
   missingConfig: 'Set the Worker URL in endpoint in config.js or enable test mode.',
   billingError: 'Check the balance and status of your Yandex Cloud billing account.',
-  authError: 'The API denied access. Check the key, folder ID and service account permissions.',
+  authError: 'The session was not accepted. Enter your PIN and try again.',
   quotaError: 'The API quota was exceeded. Check cloud limits or retry later.',
   contextError: 'The request exceeds the context window. Shorten the prompt or remove some images.',
   imageLimitError: 'Attach up to five images.',
@@ -235,6 +237,7 @@ async function submit(request, clearDraft) {
   } catch (error) {
     failedRequest = request;
     requestMessage = error instanceof RequestError ? error.code : 'invalidResponse';
+    if (requestMessage === 'authError') auth.ensure();
   } finally {
     busy = false;
     renderControls();

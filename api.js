@@ -1,4 +1,4 @@
-import config from './config.js';
+import config from './config.js?v=pin2';
 
 export class RequestError extends Error {
   constructor(code) {
@@ -18,27 +18,35 @@ function readDataUrl(blob) {
 
 const maxImageBytes = 445_000;
 const maxBodyBytes = 3_070_000;
-const accessKey = 'sirius-lab:api-access';
-let access;
-function rememberAccess(value) {
-  access = value;
-  try { if (value) sessionStorage.setItem(accessKey, value); else sessionStorage.removeItem(accessKey); } catch {}
+const sessionKey = 'sirius-lab:pin-session-v2';
+let inMemorySession = '';
+if (location.hash.startsWith('#access=')) history.replaceState(history.state, '', location.pathname + location.search);
+function readSession() {
+  try { return localStorage.getItem(sessionKey) || inMemorySession; } catch { return inMemorySession; }
 }
-if (location.hash.startsWith('#access=')) {
-  const value = new URLSearchParams(location.hash.slice(1)).get('access');
-  history.replaceState(history.state, '', location.pathname + location.search);
-  if (/^[a-f0-9]{48}$/.test(value ?? '')) rememberAccess(value);
+function setSession(value) {
+  inMemorySession = value;
+  try { if (value) localStorage.setItem(sessionKey, value); else localStorage.removeItem(sessionKey); } catch {}
 }
-function getAccess(language) {
-  try { access ||= sessionStorage.getItem(accessKey); } catch {}
-  if (!access) {
-    const label = language === 'en' ? 'Enter your personal Sirius API access code:' : 'Введи личный код доступа к API Sirius:';
-    const value = window.prompt(label)?.trim();
-    if (!/^[a-f0-9]{48}$/.test(value ?? '')) throw new RequestError('authError');
-    rememberAccess(value);
+export function hasSession() { return config.testMode ? readSession() === 'demo' : /^s2\.[A-Za-z0-9_-]{32}\.[A-Za-z0-9_-]{43}$/.test(readSession()); }
+export async function loginPin(pin) {
+  if (config.testMode) {
+    if (pin !== config.pin) throw new RequestError('pinError');
+    setSession('demo');
+    return;
   }
-  return access;
+  let response;
+  try {
+    response = await fetch(config.endpoint, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login',pin}),signal:AbortSignal.timeout(15000),redirect:'error'});
+  } catch { throw new RequestError('pinNetwork'); }
+  if (response.status === 401) throw new RequestError('pinError');
+  if (response.status === 429) throw new RequestError('pinTooMany');
+  if (!response.ok) throw new RequestError('pinNetwork');
+  const data = await response.json().catch(()=>({}));
+  if (typeof data.session !== 'string'||!/^s2\.[A-Za-z0-9_-]{32}\.[A-Za-z0-9_-]{43}$/.test(data.session)) throw new RequestError('pinNetwork');
+  setSession(data.session);
 }
+
 async function encodeImage(file) {
   const supported = /^image\/(png|jpeg)$/i.test(file.type);
   if (supported && file.size <= maxImageBytes) return readDataUrl(file);
@@ -126,7 +134,8 @@ export async function solveRequest({ text, images }, language) {
 
   if (!config.endpoint.trim()) throw new RequestError('missingConfig');
   if (images.length > 5) throw new RequestError('imageLimitError');
-  const accessCode = getAccess(language);
+  const session = readSession();
+  if (!hasSession()) throw new RequestError('authError');
   const content = await createContent(text, images);
   const body = JSON.stringify({ content });
   if (new TextEncoder().encode(body).length > maxBodyBytes) throw new RequestError('sizeError');
@@ -138,7 +147,7 @@ export async function solveRequest({ text, images }, language) {
   try {
     response = await fetch(config.endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Sirius-Access': accessCode },
+      headers: { 'Content-Type': 'application/json', 'X-Sirius-Session': session },
       body,
       signal: controller.signal,
       redirect: 'error',
@@ -157,7 +166,7 @@ export async function solveRequest({ text, images }, language) {
     clearTimeout(timeout);
   }
 
-  if (response.status === 401) rememberAccess(undefined);
+  if (response.status === 401) setSession('');
   if (!response.ok || payload?.error || payload?.status === 'failed') {
     throw new RequestError(apiError(response, payload));
   }

@@ -1,12 +1,8 @@
 export default Object.freeze({
-  // Публичный HTTPS-адрес Worker с путём /v1/responses.
+  // HTTPS-адрес функции Яндекса.
   endpoint: 'https://functions.yandexcloud.net/d4e9cqtg016gbaafvj9u',
 
-  // Четыре цифры в кавычках. Это демонстрационная проверка доступа в браузере.
-  pin: '8989',
-
   // Время доступа после правильного PIN и пауза после ошибки, в миллисекундах.
-  sessionMs: 24 * 60 * 60 * 1000,
   pinCooldownMs: 3 * 1000,
 
   // Сколько браузер ждёт ответа API, в миллисекундах.

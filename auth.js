@@ -1,5 +1,4 @@
-const sessionKey = 'sirius-lab:session-until';
-const cooldownKey = 'sirius-lab:pin-cooldown-until';
+import {hasSession, loginPin} from './api.js?v=pin2';
 
 export function setupPin(dialog, config, translate) {
   const dots = dialog.querySelector('.pin-dots');
@@ -8,103 +7,55 @@ export function setupPin(dialog, config, translate) {
   const backspace = keypad.querySelector('[data-backspace]');
   const firstKey = keypad.querySelector('[data-digit]');
   const buttons = keypad.querySelectorAll('button');
-  const validPin = typeof config.pin === 'string' && /^\d{4}$/.test(config.pin);
-  const localFallback = new Map();
-  let digits = '';
-  let timer;
-
-  function readTime(key) {
-    try {
-      return Number(localStorage.getItem(key)) || 0;
-    } catch {
-      return localFallback.get(key) ?? 0;
-    }
-  }
-
-  function writeTime(key, time) {
-    try {
-      localStorage.setItem(key, String(time));
-    } catch {
-      localFallback.set(key, time);
-    }
-  }
-
+  let digits = '', message = '', busy = false, cooldownUntil = 0;
   function render() {
-    const remaining = Math.max(0, readTime(cooldownKey) - Date.now());
-    for (const [index, dot] of [...dots.children].entries()) {
-      dot.classList.toggle('filled', index < digits.length);
-    }
-    dots.setAttribute('aria-label', translate('pinDigits', digits.length));
+    for (const [i,dot] of [...dots.children].entries()) dot.classList.toggle('filled', i < digits.length);
+    dots.setAttribute('aria-label', translate('pinDigits',digits.length));
     backspace.setAttribute('aria-label', translate('backspace'));
-    for (const button of buttons) {
-      button.disabled = !validPin || remaining > 0;
-    }
-    error.textContent = !validPin ? translate('pinConfig') : remaining > 0 ? translate('pinError') : '';
+    for (const b of buttons) b.disabled = busy || Date.now() < cooldownUntil;
+    error.textContent = message ? translate(message) : '';
   }
-
   function ensure() {
-    clearTimeout(timer);
-    const now = Date.now();
-    const expires = readTime(sessionKey);
-    if (validPin && expires > now) {
+    if (hasSession()) {
       if (dialog.open) dialog.close();
       digits = '';
-      timer = setTimeout(ensure, expires - now);
       return true;
     }
-
-    const cooldown = readTime(cooldownKey) - now;
-    if (cooldown <= 0) digits = '';
     render();
     if (!dialog.open) dialog.showModal();
-    if (cooldown > 0) {
-      timer = setTimeout(() => {
-        ensure();
-        if (dialog.open && !firstKey.disabled) firstKey.focus();
-      }, cooldown);
-    }
     return false;
   }
-
-  function enter(digit) {
-    if (!validPin || readTime(cooldownKey) > Date.now()) return;
-    digits = digit === undefined ? digits.slice(0, -1) : digits + digit;
-    if (digits.length < 4) {
-      render();
-      return;
-    }
-    if (digits === config.pin) {
-      writeTime(sessionKey, Date.now() + config.sessionMs);
+  async function enter(digit) {
+    if (busy || Date.now() < cooldownUntil) return;
+    message = '';
+    digits = digit === undefined ? digits.slice(0,-1) : digits + digit;
+    if (digits.length < 4) return render();
+    busy = true;
+    render();
+    try {
+      await loginPin(digits);
       ensure();
-      document.querySelector('#prompt').focus();
-      return;
-    }
-    writeTime(cooldownKey, Date.now() + config.pinCooldownMs);
-    ensure();
+      document.querySelector('#prompt')?.focus();
+    } catch (e) {
+      message = ['pinError','pinNetwork','pinTooMany'].includes(e?.code) ? e.code : 'pinNetwork';
+      digits = '';
+      if (message === 'pinError') {
+        cooldownUntil = Date.now() + config.pinCooldownMs;
+        setTimeout(() => { render(); if(dialog.open) firstKey?.focus(); }, config.pinCooldownMs);
+      }
+    } finally { busy = false; render(); }
   }
-
-  keypad.addEventListener('click', (event) => {
-    const button = event.target.closest('button');
-    if (button) enter(button.dataset.digit);
-  });
-  dialog.addEventListener('cancel', (event) => event.preventDefault());
-  window.addEventListener('keydown', (event) => {
-    if (!dialog.open || event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.key === 'Backspace' || /^\d$/.test(event.key)) {
-      event.preventDefault();
-      if (!event.repeat) enter(event.key === 'Backspace' ? undefined : event.key);
+  keypad.addEventListener('click', e => { const b=e.target.closest('button'); if(b) void enter(b.dataset.digit); });
+  dialog.addEventListener('cancel',e=>e.preventDefault());
+  window.addEventListener('keydown',e=>{
+    if(!dialog.open||e.ctrlKey||e.altKey||e.metaKey) return;
+    if(e.key==='Backspace'||/^\d$/.test(e.key)){
+      e.preventDefault();
+      if(!e.repeat) void enter(e.key==='Backspace'?undefined:e.key);
     }
   });
-  window.addEventListener('storage', (event) => {
-    if (event.key === sessionKey || event.key === cooldownKey || event.key === null) ensure();
-  });
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted) ensure();
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && readTime(sessionKey) <= Date.now() && !dialog.open) ensure();
-  });
-
+  window.addEventListener('storage',e=>{if(e.key==='sirius-lab:pin-session-v2'||e.key===null) ensure();});
+  window.addEventListener('pageshow',()=>ensure());
   ensure();
-  return { ensure, render };
+  return {ensure, render};
 }
