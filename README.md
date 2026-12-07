@@ -14,25 +14,12 @@
 
 Все русские надписи редактируются в `index.html`. Обычные подписи меняйте в самих элементах. Сообщения обработки и ошибок находятся в блоке `russian-messages`. Английский перевод находится в `app.js`, оформление — в `style.css`. После сохранения обновите страницу в браузере.
 
-## Подключение Cloudflare Worker
-
-1. Создайте ключ в Yandex AI Studio для сервисного аккаунта с ролью `ai.languageModels.user`. Скопируйте идентификатор каталога. [Ключ AI Studio](https://aistudio.yandex.ru/ru/docs/ai-studio/operations/get-api-key)
-2. В `worker/wrangler.toml` укажите каталог в `YANDEX_FOLDER_ID`. В `ALLOWED_ORIGINS` замените `https://sirius.example.com` на точный origin своего домена. Используйте схему и домен без пути и завершающего слеша. Для проверки с GitHub Pages можно добавить `https://ИМЯ.github.io` через запятую. Уберите localhost из списка после проверки, если он больше не нужен.
-3. В аккаунте Cloudflare используйте Workers Free. Из корня проекта выполните команды ниже. Wrangler запросит значение ключа интерактивно при добавлении секрета.
-
-```powershell
-cd worker
-npx wrangler login --device
-npx wrangler deploy
-npx wrangler secret put YANDEX_API_KEY
-```
-
-4. В `config.js` укажите полный адрес из вывода Wrangler, например `https://sirius-lab-api.ИМЯ.workers.dev/v1/responses`, в поле `endpoint`. Установите `testMode: false`. Публичный `config.js` может содержать URL Worker, демонстрационный PIN и настройки интерфейса. Настоящий ключ хранится в [Cloudflare Secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
-5. Откройте сайт с разрешённого адреса, отправьте короткий текст, затем запрос с двумя изображениями. В DevTools запросы `OPTIONS` и `POST` должны идти на Worker. Проверьте, что заголовок `Access-Control-Allow-Origin` совпадает с адресом сайта.
-
-Worker использует Qwen3.6 35B и передаёт вложения в одном запросе. Лимит тела запроса Worker составляет **8 МиБ вместе с Base64 и текстом**, чтобы ограничить расход памяти при разборе JSON на бесплатном тарифе. Действуют также лимиты модели и аккаунта. [Лимиты Workers Free](https://developers.cloudflare.com/workers/platform/limits/) · [Тарифы Yandex AI Studio](https://aistudio.yandex.ru/ru/docs/ai-studio/pricing)
-
-CORS управляет доступом из браузеров. Запросы вне браузера могут подставить разрешённый `Origin`, а PIN сайта проверяется на клиенте. Запросы к Яндексу расходуют квоту и тарифицируются отдельно от Cloudflare.
+## Yandex Cloud Functions
+- Страница остаётся на GitHub Pages; рабочий сайт открывайте по HTTPS.
+- В `config.js` указывается HTTPS-адрес функции. Яндекс-ключ, IAM-токен и личный код доступа не хранятся в репозитории.
+- Функция использует отдельный сервисный аккаунт с ролью `ai.languageModels.user`. Переменные функции: `YANDEX_FOLDER_ID` и `SIRIUS_ACCESS` (48 шестнадцатеричных символов).
+- Для входа по PIN и вызова API используются разные коды: PIN открывает интерфейс, отдельный личный код защищает платные запросы. Можно передать его приватной ссылкой вида `https://uts-sirius.online/#access=ЛИЧНЫЙ_КОД`. Сайт убирает код из адреса и хранит его до конца сессии вкладки.
+- До пяти изображений; крупные файлы сжимаются перед отправкой. Максимум JSON-запроса, принятый приложением, 3 070 000 байт.
 
 ## Публикация на GitHub Pages
 

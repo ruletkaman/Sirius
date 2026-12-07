@@ -16,26 +16,60 @@ function readDataUrl(blob) {
   });
 }
 
-async function encodeImage(file) {
-  if (/^image\/(png|jpeg)$/i.test(file.type)) return readDataUrl(file);
-
-  // Унифицируем другие форматы буфера обмена в PNG без потери разрешения.
-  try {
-    const bitmap = await createImageBitmap(file);
-    try {
-      const canvas = document.createElement('canvas');
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      canvas.getContext('2d').drawImage(bitmap, 0, 0);
-      const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-      if (png) return readDataUrl(png);
-    } finally {
-      bitmap.close();
-    }
-  } catch {
-    // Недекодируемый файл или размер выше возможностей браузера.
+const maxImageBytes = 445_000;
+const maxBodyBytes = 3_070_000;
+const accessKey = 'sirius-lab:api-access';
+let access;
+function rememberAccess(value) {
+  access = value;
+  try { if (value) sessionStorage.setItem(accessKey, value); else sessionStorage.removeItem(accessKey); } catch {}
+}
+if (location.hash.startsWith('#access=')) {
+  const value = new URLSearchParams(location.hash.slice(1)).get('access');
+  history.replaceState(history.state, '', location.pathname + location.search);
+  if (/^[a-f0-9]{48}$/.test(value ?? '')) rememberAccess(value);
+}
+function getAccess(language) {
+  try { access ||= sessionStorage.getItem(accessKey); } catch {}
+  if (!access) {
+    const label = language === 'en' ? 'Enter your personal Sirius API access code:' : 'Введи личный код доступа к API Sirius:';
+    const value = window.prompt(label)?.trim();
+    if (!/^[a-f0-9]{48}$/.test(value ?? '')) throw new RequestError('authError');
+    rememberAccess(value);
   }
-  throw new RequestError('imageError');
+  return access;
+}
+async function encodeImage(file) {
+  const supported = /^image\/(png|jpeg)$/i.test(file.type);
+  if (supported && file.size <= maxImageBytes) return readDataUrl(file);
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', {alpha:false});
+    if (!ctx) throw new RequestError('imageError');
+    let best;
+    const initial = Math.min(1, 2600 / Math.max(bitmap.width, bitmap.height));
+    for (const factor of [1, .84, .70, .58, .48]) {
+      canvas.width = Math.max(1, Math.round(bitmap.width * initial * factor));
+      canvas.height = Math.max(1, Math.round(bitmap.height * initial * factor));
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      if (factor === 1) {
+        const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (png && png.size <= maxImageBytes) return readDataUrl(png);
+      }
+      for (const quality of [.91, .84, .76]) {
+        best = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+        if (best && best.size <= maxImageBytes) return readDataUrl(best);
+      }
+    }
+    throw new RequestError('sizeError');
+  } catch (error) {
+    if (error instanceof RequestError) throw error;
+    throw new RequestError('imageError');
+  } finally { bitmap?.close(); }
 }
 
 function apiError(response, payload) {
@@ -46,7 +80,7 @@ function apiError(response, payload) {
     : `${detail?.code ?? ''} ${detail?.type ?? ''} ${detail?.message ?? ''}`;
 
   if (status === 402 || /billing|balance|insufficient[_ ]credits|payment required/i.test(hint)) return 'billingError';
-  if (status === 503 && detail?.message === 'Worker configuration is incomplete') return 'workerConfigError';
+  if (status === 503 && detail?.message === 'AI service is not configured') return 'functionConfigError';
   if (status === 408 || status === 504) return 'timeout';
   if (status === 401 || status === 403) return 'authError';
   if (status === 413 || /payload too large|request entity too large|body.{0,30}too large|request.{0,30}size.{0,20}limit/i.test(hint)) return 'sizeError';
@@ -91,8 +125,11 @@ export async function solveRequest({ text, images }, language) {
   }
 
   if (!config.endpoint.trim()) throw new RequestError('missingConfig');
+  if (images.length > 5) throw new RequestError('imageLimitError');
+  const accessCode = getAccess(language);
   const content = await createContent(text, images);
   const body = JSON.stringify({ content });
+  if (new TextEncoder().encode(body).length > maxBodyBytes) throw new RequestError('sizeError');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), config.requestTimeoutMs);
 
@@ -101,7 +138,7 @@ export async function solveRequest({ text, images }, language) {
   try {
     response = await fetch(config.endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Sirius-Access': accessCode },
       body,
       signal: controller.signal,
       redirect: 'error',
@@ -120,6 +157,7 @@ export async function solveRequest({ text, images }, language) {
     clearTimeout(timeout);
   }
 
+  if (response.status === 401) rememberAccess(undefined);
   if (!response.ok || payload?.error || payload?.status === 'failed') {
     throw new RequestError(apiError(response, payload));
   }

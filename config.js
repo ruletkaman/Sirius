@@ -1,9 +1,9 @@
 export default Object.freeze({
   // Публичный HTTPS-адрес Worker с путём /v1/responses.
-  endpoint: 'https://sirius-lab-api.sirius-lab-a88cf6.workers.dev/v1/responses',
+  endpoint: 'https://functions.yandexcloud.net/d4e9cqtg016gbaafvj9u',
 
   // Четыре цифры в кавычках. Это демонстрационная проверка доступа в браузере.
-  pin: '1234',
+  pin: '8989',
 
   // Время доступа после правильного PIN и пауза после ошибки, в миллисекундах.
   sessionMs: 24 * 60 * 60 * 1000,
